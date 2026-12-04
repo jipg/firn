@@ -1,5 +1,6 @@
 //! Draw paragraphs.
 use crate::alignment;
+use crate::text::editor;
 use crate::text::{
     Alignment, Difference, Ellipsis, Hit, LineHeight, Shaping, Span, Target, Text, Wrapping,
 };
@@ -86,6 +87,19 @@ pub trait Paragraph: Sized + Default {
 
     /// Deselects any selected text.
     fn deselect(&mut self);
+
+    /// Returns the cursor of the [`Paragraph`], if it has been placed.
+    fn cursor(&self) -> Option<editor::Cursor> {
+        None
+    }
+
+    /// Places the cursor of the [`Paragraph`], and selects the text between its
+    /// positions.
+    fn move_to(&mut self, _cursor: editor::Cursor) {}
+
+    /// Moves the cursor of the [`Paragraph`], and selects the text it leaves behind
+    /// if `is_selecting` is true.
+    fn move_by(&mut self, _motion: editor::Motion, _is_selecting: bool) {}
 
     /// Returns the regions of the current selection of the [`Paragraph`].
     ///

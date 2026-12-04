@@ -35,6 +35,7 @@ where
     class: Theme::Class<'a>,
     on_link_click: Option<Box<dyn Fn(Link) -> Message + 'a>>,
     selectable: bool,
+    focusable: bool,
     hovered_link: Option<usize>,
     is_hovered: bool,
 }
@@ -60,6 +61,7 @@ where
             class: Theme::default(),
             on_link_click: None,
             selectable: false,
+            focusable: false,
             hovered_link: None,
             is_hovered: false,
         }
@@ -152,6 +154,15 @@ where
         self
     }
 
+    /// Sets whether the [`Rich`] text can be focused, so it can be selected with
+    /// the keyboard.
+    ///
+    /// By default, it is `false`.
+    pub fn focusable(mut self, focusable: bool) -> Self {
+        self.focusable = focusable;
+        self
+    }
+
     /// Sets the default style of the [`Rich`] text.
     #[must_use]
     pub fn style(mut self, style: impl Fn(&Theme) -> Style + 'a) -> Self
@@ -206,6 +217,7 @@ struct State<Link, P: Paragraph> {
     spans: Vec<Span<'static, Link>>,
     span_pressed: Option<usize>,
     paragraph: P,
+    focus: text::Focus,
 }
 
 impl<Link, Message, Theme> widget::Meta for Rich<'_, Link, Message, Theme>
@@ -231,6 +243,7 @@ where
             spans: Vec::new(),
             span_pressed: None,
             paragraph: Renderer::Paragraph::default(),
+            focus: text::Focus::default(),
         })
     }
 
@@ -387,6 +400,12 @@ where
                 }
             }
         }
+
+        state.focus.draw(
+            renderer,
+            layout.bounds(),
+            style.color.unwrap_or(defaults.text_color),
+        );
     }
 
     fn update(
@@ -399,6 +418,16 @@ where
         shell: &mut Shell<'_, Message>,
         _viewport: &Rectangle,
     ) {
+        if self.focusable {
+            let state = tree
+                .state
+                .downcast_mut::<State<Link, Renderer::Paragraph>>();
+
+            state
+                .focus
+                .update(&mut state.paragraph, event, layout, cursor, shell);
+        }
+
         match event {
             Event::Mouse(mouse::Event::CursorMoved { .. })
             | Event::Window(window::Event::RedrawRequested(_)) => {
@@ -545,15 +574,32 @@ where
             .state
             .downcast_mut::<State<Link, Renderer::Paragraph>>();
 
+        let bounds = layout.bounds();
+
         operation.text(
             None,
-            layout.bounds(),
+            bounds,
             &mut Operand {
                 state,
                 layout,
                 selectable: self.selectable,
             },
         );
+
+        let content: String = state.spans.iter().map(|span| span.text.as_ref()).collect();
+
+        let mut focus = text::Focusable {
+            focus: &mut state.focus,
+            text: &content,
+            paragraph: &mut state.paragraph,
+            is_focusable: self.focusable,
+        };
+
+        if self.focusable {
+            operation.focusable(None, bounds, &mut focus);
+        }
+
+        operation.accessible(None, bounds, &mut focus);
     }
 }
 

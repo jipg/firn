@@ -1,8 +1,9 @@
 //! Draw paragraphs.
 use crate::core;
 use crate::core::alignment;
+use crate::core::text::editor::{Cursor, Motion};
 use crate::core::text::{
-    Alignment, Ellipsis, Hit, LineHeight, Shaping, Span, Target, Text, Wrapping,
+    Alignment, Ellipsis, Hit, LineHeight, Position, Shaping, Span, Target, Text, Wrapping,
 };
 use crate::core::{Font, Pixels, Point, Rectangle, Size};
 use crate::text;
@@ -29,6 +30,7 @@ struct Internal {
     hint: bool,
     hint_factor: f32,
     selection: Option<Selection>,
+    cursor: Option<Cursor>,
     last_click: Option<Point>,
 }
 
@@ -129,6 +131,7 @@ impl core::text::Paragraph for Paragraph {
             min_bounds,
             version: font_system.version(),
             selection: None,
+            cursor: None,
             last_click: None,
         }))
     }
@@ -218,6 +221,7 @@ impl core::text::Paragraph for Paragraph {
             min_bounds,
             version: font_system.version(),
             selection: None,
+            cursor: None,
             last_click: None,
         }))
     }
@@ -511,6 +515,11 @@ impl core::text::Paragraph for Paragraph {
             | cosmic_text::Selection::Word(selection) => selection,
         };
 
+        paragraph.cursor = Some(Cursor {
+            position: to_position(cursor),
+            selection: (cursor != selection).then(|| to_position(selection)),
+        });
+
         // If the cursor and selection both fall at either edge of the paragraph,
         // nullify the selection.
         if cursor == selection
@@ -549,6 +558,11 @@ impl core::text::Paragraph for Paragraph {
             affinity: cosmic_text::Affinity::After,
         };
 
+        paragraph.cursor = Some(Cursor {
+            position: to_position(end),
+            selection: Some(to_position(start)),
+        });
+
         paragraph.selection = Some(Selection {
             start,
             end,
@@ -559,6 +573,61 @@ impl core::text::Paragraph for Paragraph {
     fn deselect(&mut self) {
         let paragraph = Arc::make_mut(&mut self.0);
         paragraph.selection = None;
+        paragraph.cursor = None;
+    }
+
+    fn cursor(&self) -> Option<Cursor> {
+        self.internal().cursor
+    }
+
+    fn move_to(&mut self, cursor: Cursor) {
+        let paragraph = Arc::make_mut(&mut self.0);
+
+        paragraph.cursor = Some(cursor);
+
+        paragraph.selection = cursor.selection.map(|selection| {
+            let start = to_cursor(selection.min(cursor.position));
+            let end = to_cursor(selection.max(cursor.position));
+
+            Selection {
+                start,
+                end,
+                regions: text::regions(&paragraph.buffer, start, end),
+            }
+        });
+    }
+
+    fn move_by(&mut self, motion: Motion, is_selecting: bool) {
+        use cosmic_text::Edit;
+
+        let current = self.internal().cursor.unwrap_or(Cursor {
+            position: Position { line: 0, index: 0 },
+            selection: None,
+        });
+
+        let paragraph = Arc::make_mut(&mut self.0);
+        let mut font_system = text::font_system().write().expect("Write font system");
+
+        let mut editor =
+            cosmic_text::Editor::new(cosmic_text::BufferRef::Borrowed(&mut paragraph.buffer));
+
+        editor.set_cursor(to_cursor(current.position));
+
+        editor.action(
+            font_system.raw(),
+            cosmic_text::Action::Motion(text::editor::to_motion(motion)),
+        );
+
+        let position = to_position(editor.cursor());
+        let anchor = current.selection.unwrap_or(current.position);
+
+        drop(editor);
+        drop(font_system);
+
+        self.move_to(Cursor {
+            position,
+            selection: (is_selecting && anchor != position).then_some(anchor),
+        });
     }
 
     fn selection(&self) -> &[Rectangle] {
@@ -636,9 +705,21 @@ impl Default for Internal {
             hint: false,
             hint_factor: 1.0,
             selection: None,
+            cursor: None,
             last_click: None,
         }
     }
+}
+
+fn to_position(cursor: cosmic_text::Cursor) -> Position {
+    Position {
+        line: cursor.line,
+        index: cursor.index,
+    }
+}
+
+fn to_cursor(position: Position) -> cosmic_text::Cursor {
+    cosmic_text::Cursor::new(position.line, position.index)
 }
 
 /// A weak reference to a [`Paragraph`].

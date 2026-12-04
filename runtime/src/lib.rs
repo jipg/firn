@@ -9,6 +9,7 @@
     html_logo_url = "https://raw.githubusercontent.com/iced-rs/iced/9ab6923e943f784985e9ef9ca28b10278297225d/docs/logo.svg"
 )]
 #![cfg_attr(docsrs, feature(doc_cfg))]
+pub mod accessibility;
 pub mod backend;
 pub mod clipboard;
 pub mod font;
@@ -19,6 +20,8 @@ pub mod task;
 pub mod user_interface;
 pub mod widget;
 pub mod window;
+
+mod focus;
 
 pub use iced_core as core;
 pub use iced_futures as futures;
@@ -64,6 +67,14 @@ pub enum Action<T> {
         event: Event,
     },
 
+    /// Apply a request of assistive technology.
+    Accessibility {
+        /// The [`window::Id`](core::window::Id) of the request.
+        window: core::window::Id,
+        /// The request; or `None`, if only the tree of the window is needed.
+        request: Option<accessibility::ActionRequest>,
+    },
+
     /// Poll any resources that may have pending computations.
     Tick,
 
@@ -94,6 +105,9 @@ impl<T> Action<T> {
             Action::Image(action) => Err(Action::Image(action)),
             Action::Backend(action) => Err(Action::Backend(action)),
             Action::Event { window, event } => Err(Action::Event { window, event }),
+            Action::Accessibility { window, request } => {
+                Err(Action::Accessibility { window, request })
+            }
             Action::Tick => Err(Action::Tick),
             Action::Reload => Err(Action::Reload),
             Action::Exit => Err(Action::Exit),
@@ -124,6 +138,10 @@ where
             Action::Event { window, event } => write!(
                 f,
                 "Action::Event {{ window: {window:?}, event: {event:?} }}"
+            ),
+            Action::Accessibility { window, request } => write!(
+                f,
+                "Action::Accessibility {{ window: {window:?}, request: {request:?} }}"
             ),
             Action::Tick => write!(f, "Action::Tick"),
             Action::Reload => write!(f, "Action::Reload"),

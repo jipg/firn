@@ -5,6 +5,7 @@ use state::State;
 pub use crate::core::window::{Event, Id, RedrawRequest, Settings};
 
 use crate::Proxy;
+use crate::accessibility::Adapter;
 use crate::conversion;
 use crate::core;
 use crate::core::alignment;
@@ -68,6 +69,8 @@ where
 
         let renderer = compositor.create_renderer(renderer_settings);
 
+        let accessibility_proxy = proxy.clone();
+
         let waker = shell::Waker::new(move || {
             proxy.send_action(iced_runtime::Action::Event {
                 window: id,
@@ -75,11 +78,14 @@ where
             });
         });
 
+        let accessibility = Adapter::new(id, &window, accessibility_proxy);
+
         let _ = self.aliases.insert(window.id(), id);
 
         let _ = self.entries.insert(
             id,
             Window {
+                accessibility,
                 raw: window,
                 waker,
                 state,
@@ -184,6 +190,7 @@ where
     C: Compositor<Renderer = P::Renderer>,
     P::Theme: theme::Base,
 {
+    pub accessibility: Option<Adapter>,
     pub raw: Arc<winit::window::Window>,
     pub waker: shell::Waker,
     pub state: State<P>,

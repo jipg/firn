@@ -59,6 +59,13 @@ impl<R: text::Renderer> Input<R> {
         Editor::text(&self.editor)
     }
 
+    /// Returns the text that the user can see and the cursor in it.
+    pub fn visible(&self) -> (String, editor::Cursor) {
+        let editor = self.secure.as_ref().unwrap_or(&self.editor);
+
+        (Editor::text(editor), editor.cursor())
+    }
+
     pub fn placeholder(&self) -> &str {
         self.placeholder.content()
     }

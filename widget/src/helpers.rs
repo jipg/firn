@@ -1,9 +1,11 @@
 //! Helper functions to create pure widgets.
+use crate::accessible::Accessible;
 use crate::button::{self, Button};
 use crate::checkbox::{self, Checkbox};
 use crate::combo_box::{self, ComboBox};
 use crate::container::{self, Container};
 use crate::core;
+use crate::core::accessibility::Role;
 use crate::core::theme;
 use crate::core::time::Instant;
 use crate::core::widget::Meta;
@@ -538,6 +540,11 @@ where
 /// [`Popover`]: crate::popover::Popover
 pub fn opaque<W>(content: W) -> Opaque<W> {
     Opaque::new(content)
+}
+
+/// Describes the given content to assistive technology with the given [`Role`].
+pub fn accessible<W>(role: Role, content: W) -> Accessible<W> {
+    Accessible::new(role, content)
 }
 
 /// Displays a widget on top of another one, only when the base widget is hovered.

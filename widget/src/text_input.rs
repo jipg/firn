@@ -29,6 +29,7 @@
 //!     }
 //! }
 //! ```
+use crate::core::accessibility::{self, Accessible, Node, Role};
 use crate::core::keyboard;
 use crate::core::layout;
 use crate::core::mouse;
@@ -38,7 +39,7 @@ use crate::core::text;
 use crate::core::text::editor;
 use crate::core::text::input;
 use crate::core::widget;
-use crate::core::widget::operation::{self, Focusable, Operation};
+use crate::core::widget::operation::{self, Focusable, Operation, TextInput as _};
 use crate::core::widget::tree::{self, Tree};
 use crate::core::window;
 use crate::core::{
@@ -82,6 +83,7 @@ where
     Theme: Catalog,
 {
     id: Option<widget::Id>,
+    label: Option<text::Fragment<'a>>,
     placeholder: text::Fragment<'a>,
     value: text::Fragment<'a>,
     is_secure: bool,
@@ -116,6 +118,7 @@ where
     ) -> Self {
         TextInput {
             id: None,
+            label: None,
             placeholder: placeholder.into_fragment(),
             value: value.into_fragment(),
             is_secure: false,
@@ -138,6 +141,12 @@ where
     /// Sets the [`widget::Id`] of the [`TextInput`].
     pub fn id(mut self, id: impl Into<widget::Id>) -> Self {
         self.id = Some(id.into());
+        self
+    }
+
+    /// Sets the name of the [`TextInput`] for assistive technology.
+    pub fn label(mut self, label: impl text::IntoFragment<'a>) -> Self {
+        self.label = Some(label.into_fragment());
         self
     }
 
@@ -323,6 +332,17 @@ where
 
         operation.text_input(self.id.as_ref(), layout.bounds(), state);
         operation.focusable(self.id.as_ref(), layout.bounds(), state);
+        operation.accessible(
+            self.id.as_ref(),
+            layout.bounds(),
+            &mut Operand {
+                state,
+                label: self.label.as_deref(),
+                is_disabled: self.on_input.is_none(),
+                is_secure: self.is_secure,
+                is_multiline: self.multiline.is_some(),
+            },
+        );
     }
 
     fn update(
@@ -446,6 +466,65 @@ where
             }
         } else {
             mouse::Interaction::default()
+        }
+    }
+}
+
+/// A [`TextInput`] as assistive technology reads it.
+struct Operand<'a, R: text::Renderer> {
+    state: &'a mut State<R>,
+    label: Option<&'a str>,
+    is_disabled: bool,
+    is_secure: bool,
+    is_multiline: bool,
+}
+
+impl<R: text::Renderer> Accessible for Operand<'_, R> {
+    fn node(&self) -> Node {
+        let mut node = Node::new(if self.is_secure {
+            Role::PasswordInput
+        } else if self.is_multiline {
+            Role::MultilineTextInput
+        } else {
+            Role::TextInput
+        });
+
+        if let Some(label) = self.label {
+            node.set_label(label);
+        }
+
+        node.set_placeholder(self.state.input.placeholder());
+
+        if self.is_disabled {
+            node.set_disabled();
+        }
+
+        node
+    }
+
+    fn content(&self) -> Option<accessibility::Content> {
+        let (text, cursor) = self.state.input.visible();
+
+        Some(accessibility::Content {
+            text,
+            cursor: Some(cursor),
+        })
+    }
+
+    fn is_focused(&self) -> Option<bool> {
+        Some(self.state.input.is_focused())
+    }
+
+    fn perform(&mut self, command: accessibility::Command) {
+        match command {
+            accessibility::Command::Focus | accessibility::Command::Press => {
+                self.state.input.focus();
+            }
+            accessibility::Command::Select(_) if self.is_secure => {}
+            accessibility::Command::Select(cursor) => match cursor.selection {
+                Some(selection) => self.state.input.select_range(cursor.position, selection),
+                None => self.state.input.move_cursor_to(cursor.position),
+            },
         }
     }
 }

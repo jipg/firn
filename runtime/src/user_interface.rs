@@ -13,6 +13,7 @@ use crate::core::window;
 use crate::core::{
     Clipboard, InputMethod, Layout, Point, Rectangle, Shell, Size, Vector, Widget, Window,
 };
+use crate::focus::{self, Focus};
 
 /// A set of interactive graphical elements with a specific [`Layout`].
 ///
@@ -33,6 +34,7 @@ pub struct UserInterface<'a, Message, Theme, Renderer> {
     bounds: Size,
     last_click: Option<mouse::Click>,
     selection: Option<(Point, Point)>,
+    focus: Focus,
 }
 
 impl<'a, Message, Theme, Renderer> UserInterface<'a, Message, Theme, Renderer>
@@ -106,6 +108,7 @@ where
             mut state,
             last_click,
             selection,
+            focus,
         } = cache;
 
         let mut root = root._boxed();
@@ -124,6 +127,7 @@ where
             bounds,
             last_click,
             selection,
+            focus,
         }
     }
 
@@ -204,6 +208,20 @@ where
         renderer: &mut Renderer,
         messages: &mut shell::Bus<Message>,
     ) -> (State, Vec<event::Status>) {
+        // A widget may have been focused, or a focus scope may have been opened or
+        // closed since the last update
+        if events.iter().any(|event| {
+            matches!(
+                event,
+                Event::Keyboard(keyboard::Event::KeyPressed { .. })
+                    | Event::Window(window::Event::RedrawRequested(_))
+            )
+        }) {
+            self.with_focus(|focus, ui| {
+                focus.reconcile(|operation| ui.operate(renderer, operation));
+            });
+        }
+
         let mut status = shell::Invalidation::None;
         let mut redraw_request = window::RedrawRequest::Wait;
         let mut input_method = InputMethod::Disabled;
@@ -315,7 +333,7 @@ where
 
         drop(maybe_overlay);
 
-        let event_statuses = events
+        let mut event_statuses: Vec<_> = events
             .iter()
             .zip(overlay_statuses)
             .map(|(event, overlay_status)| {
@@ -385,8 +403,8 @@ where
             })
             .collect();
 
-        for (event, &status) in events.iter().zip(&event_statuses) {
-            match (event, status) {
+        for (event, status) in events.iter().zip(&mut event_statuses) {
+            match (event, *status) {
                 (
                     Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
                     event::Status::Ignored,
@@ -403,6 +421,27 @@ where
                 }
                 (Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)), _) => {
                     self.selection = None;
+                }
+                (
+                    Event::Keyboard(keyboard::Event::KeyPressed {
+                        key: keyboard::Key::Named(keyboard::key::Named::Tab),
+                        modifiers,
+                        ..
+                    }),
+                    event::Status::Ignored,
+                ) if !modifiers.command() && !modifiers.control() && !modifiers.alt() => {
+                    let direction = if modifiers.shift() {
+                        focus::Direction::Previous
+                    } else {
+                        focus::Direction::Next
+                    };
+
+                    if self.with_focus(|focus, ui| {
+                        focus.advance(direction, |operation| ui.operate(renderer, operation))
+                    }) {
+                        *status = event::Status::Captured;
+                        redraw_request = window::RedrawRequest::NextFrame;
+                    }
                 }
                 (
                     Event::Keyboard(keyboard::Event::KeyPressed {
@@ -628,6 +667,14 @@ where
         }
     }
 
+    fn with_focus<T>(&mut self, f: impl FnOnce(&mut Focus, &mut Self) -> T) -> T {
+        let mut focus = std::mem::take(&mut self.focus);
+        let output = f(&mut focus, self);
+        self.focus = focus;
+
+        output
+    }
+
     /// Relayouts and returns a new  [`UserInterface`] using the provided
     /// bounds.
     pub fn relayout(self, bounds: Size, renderer: &mut Renderer) -> Self {
@@ -638,6 +685,7 @@ where
                 state: self.state,
                 last_click: self.last_click,
                 selection: self.selection,
+                focus: self.focus,
             },
             renderer,
         )
@@ -650,6 +698,7 @@ where
             state: self.state,
             last_click: self.last_click,
             selection: self.selection,
+            focus: self.focus,
         }
     }
 }
@@ -660,6 +709,7 @@ pub struct Cache {
     state: widget::Tree,
     last_click: Option<mouse::Click>,
     selection: Option<(Point, Point)>,
+    focus: Focus,
 }
 
 impl Cache {
@@ -672,6 +722,7 @@ impl Cache {
             state: widget::Tree::empty(),
             last_click: None,
             selection: None,
+            focus: Focus::default(),
         }
     }
 }

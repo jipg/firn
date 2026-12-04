@@ -20,10 +20,13 @@
 //!         .color(color!(0x0000ff))
 //! }
 //! ```
+use crate::accessibility::{self, Accessible};
 use crate::alignment;
+use crate::keyboard;
 use crate::layout;
 use crate::mouse;
 use crate::renderer;
+use crate::text::editor;
 use crate::text::paragraph::{self, Paragraph};
 use crate::text::{self, Target};
 use crate::widget;
@@ -64,6 +67,7 @@ where
     fragment: text::Fragment<'a>,
     format: Format,
     selectable: bool,
+    focusable: bool,
     class: Theme::Class<'a>,
 }
 
@@ -77,6 +81,7 @@ where
             fragment: fragment.into_fragment(),
             format: Format::default(),
             selectable: false,
+            focusable: false,
             class: Theme::default(),
         }
     }
@@ -161,6 +166,15 @@ where
         self
     }
 
+    /// Sets whether the [`Text`] can be focused, so it can be selected with the
+    /// keyboard.
+    ///
+    /// By default, it is `false`.
+    pub fn focusable(mut self, focusable: bool) -> Self {
+        self.focusable = focusable;
+        self
+    }
+
     /// Sets the style of the [`Text`].
     pub fn style(mut self, style: impl Fn(&Theme) -> Style + 'a) -> Self
     where
@@ -240,10 +254,18 @@ where
         layout: Layout,
         cursor: mouse::Cursor,
         _renderer: &Renderer,
-        _shell: &mut crate::Shell<'_, Message>,
+        shell: &mut crate::Shell<'_, Message>,
         _viewport: &Rectangle,
     ) {
         update::<Renderer::Paragraph>(tree, event, layout, cursor);
+
+        if self.focusable {
+            let state = tree.state.downcast_mut::<State<Renderer::Paragraph>>();
+
+            state
+                .focus
+                .update(state.paragraph.raw_mut(), event, layout, cursor, shell);
+        }
     }
 
     fn mouse_interaction(
@@ -287,6 +309,12 @@ where
             theme.selection(),
             viewport,
         );
+
+        state.focus.draw(
+            renderer,
+            layout.bounds(),
+            style.color.unwrap_or(defaults.text_color),
+        );
     }
 
     fn operate(
@@ -298,15 +326,30 @@ where
         operation: &mut dyn super::Operation,
     ) {
         let state = tree.state.downcast_mut::<State<Renderer::Paragraph>>();
+        let bounds = layout.bounds();
+
         operation.text(
             None,
-            layout.bounds(),
+            bounds,
             &mut Operand {
                 paragraph: &mut state.paragraph,
                 layout,
                 selectable: self.selectable,
             },
         );
+
+        let mut focus = Focusable {
+            focus: &mut state.focus,
+            text: &self.fragment,
+            paragraph: state.paragraph.raw_mut(),
+            is_focusable: self.focusable,
+        };
+
+        if self.focusable {
+            operation.focusable(None, bounds, &mut focus);
+        }
+
+        operation.accessible(None, bounds, &mut focus);
     }
 }
 
@@ -386,6 +429,17 @@ where
                 selectable: false,
             },
         );
+
+        operation.accessible(
+            None,
+            layout.bounds(),
+            &mut Focusable {
+                focus: &mut state.focus,
+                text: self,
+                paragraph: state.paragraph.raw_mut(),
+                is_focusable: false,
+            },
+        );
     }
 }
 
@@ -393,6 +447,144 @@ where
 struct State<P: Paragraph> {
     paragraph: paragraph::Plain<P>,
     is_hovered: bool,
+    focus: Focus,
+}
+
+/// The focus of a text that can be selected with the keyboard.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Focus {
+    is_focused: bool,
+    is_visible: bool,
+}
+
+impl Focus {
+    /// Moves the cursor of the given [`Paragraph`] with the keyboard.
+    pub fn update<Message>(
+        &mut self,
+        paragraph: &mut impl Paragraph,
+        event: &Event,
+        layout: Layout,
+        cursor: mouse::Cursor,
+        shell: &mut crate::Shell<'_, Message>,
+    ) {
+        match event {
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
+                self.is_focused = cursor.is_over(layout.bounds());
+                self.is_visible = false;
+            }
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key,
+                modified_key,
+                physical_key,
+                modifiers,
+                text,
+                ..
+            }) if self.is_focused => {
+                // The runtime copies the selection
+                match editor::Binding::<Message>::from_key_press(editor::KeyPress {
+                    key: key.clone(),
+                    modified_key: modified_key.clone(),
+                    physical_key: *physical_key,
+                    modifiers: *modifiers,
+                    text: text.clone(),
+                    is_focused: true,
+                }) {
+                    Some(editor::Binding::Move(motion)) => paragraph.move_by(motion, false),
+                    Some(editor::Binding::Select(motion)) => paragraph.move_by(motion, true),
+                    Some(editor::Binding::SelectAll) => paragraph.select_all(),
+                    _ => return,
+                }
+
+                self.is_visible = true;
+
+                shell.capture_event();
+                shell.request_redraw();
+            }
+            _ => {}
+        }
+    }
+
+    /// Draws the [`Focus`] around the given bounds, if it has to be shown.
+    pub fn draw(&self, renderer: &mut impl crate::Renderer, bounds: Rectangle, color: Color) {
+        if self.is_visible {
+            renderer.fill_quad(
+                renderer::Quad {
+                    bounds: bounds.expand(3),
+                    border: crate::border::rounded(2).width(2).color(color),
+                    ..renderer::Quad::default()
+                },
+                Color::TRANSPARENT,
+            );
+        }
+    }
+}
+
+/// A text operated on by [`super::Operation::focusable`] and
+/// [`super::Operation::accessible`].
+pub struct Focusable<'a, P> {
+    /// The [`Focus`] of the text.
+    pub focus: &'a mut Focus,
+    /// The content of the [`Paragraph`].
+    pub text: &'a str,
+    /// The [`Paragraph`].
+    pub paragraph: &'a mut P,
+    /// Whether the text can be focused.
+    pub is_focusable: bool,
+}
+
+impl<P: Paragraph> operation::Focusable for Focusable<'_, P> {
+    fn is_focused(&self) -> bool {
+        self.focus.is_focused
+    }
+
+    fn focus(&mut self) {
+        self.focus.is_focused = true;
+        self.focus.is_visible = true;
+    }
+
+    fn unfocus(&mut self) {
+        if self.focus.is_focused {
+            self.paragraph.deselect();
+        }
+
+        *self.focus = Focus::default();
+    }
+}
+
+impl<P: Paragraph> Accessible for Focusable<'_, P> {
+    fn node(&self) -> accessibility::Node {
+        let mut node = accessibility::Node::new(accessibility::Role::Label);
+        node.set_value(self.text);
+        node
+    }
+
+    fn content(&self) -> Option<accessibility::Content> {
+        Some(accessibility::Content {
+            text: self.text.to_owned(),
+            cursor: self.paragraph.cursor().or_else(|| {
+                self.focus.is_focused.then_some(editor::Cursor {
+                    position: text::Position { line: 0, index: 0 },
+                    selection: None,
+                })
+            }),
+        })
+    }
+
+    fn is_focused(&self) -> Option<bool> {
+        self.is_focusable.then_some(self.focus.is_focused)
+    }
+
+    fn perform(&mut self, command: accessibility::Command) {
+        if !self.is_focusable {
+            return;
+        }
+
+        operation::Focusable::focus(self);
+
+        if let accessibility::Command::Select(cursor) = command {
+            self.paragraph.move_to(cursor);
+        }
+    }
 }
 
 /// The state of a widget with text, operated on by [`super::Operation::text`].

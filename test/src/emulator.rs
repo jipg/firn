@@ -273,6 +273,7 @@ impl<P: Program + 'static> Emulator<P> {
                     // TODO
                     dbg!(window, event);
                 }
+                runtime::Action::Accessibility { .. } => {}
                 runtime::Action::Tick => {
                     // TODO
                 }

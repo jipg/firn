@@ -18,6 +18,7 @@ mod responsive;
 mod stack;
 mod themer;
 
+pub mod accessible;
 pub mod button;
 pub mod checkbox;
 pub mod combo_box;
@@ -55,6 +56,7 @@ mod helpers;
 pub use helpers::*;
 
 #[doc(no_inline)]
+pub use accessible::Accessible;
 pub use button::Button;
 #[doc(no_inline)]
 pub use checkbox::Checkbox;

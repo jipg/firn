@@ -9,6 +9,7 @@ pub use scrollable::Scrollable;
 pub use text::Text;
 pub use text_input::TextInput;
 
+use crate::accessibility::Accessible;
 use crate::widget::Id;
 use crate::{Rectangle, Size, Vector};
 
@@ -29,6 +30,17 @@ pub trait Operation<T = ()>: Send {
 
     /// Operates on a widget that contains other widgets.
     fn container(&mut self, _id: Option<&Id>, _bounds: Rectangle, _viewport: &Rectangle) {}
+
+    /// Operates on a widget that keeps the focus of the keyboard inside of itself
+    /// for as long as it exists, like a dialog.
+    ///
+    /// It must be called right before the widget is traversed.
+    fn focus_scope(&mut self, _id: Option<&Id>, _bounds: Rectangle) {}
+
+    /// Operates on a widget that assistive technology can read.
+    ///
+    /// It must be called right before the widget is traversed, if it has children.
+    fn accessible(&mut self, _id: Option<&Id>, _bounds: Rectangle, _state: &mut dyn Accessible) {}
 
     /// Operates on a widget that can be scrolled.
     fn scrollable(
@@ -69,6 +81,14 @@ where
 
     fn container(&mut self, id: Option<&Id>, bounds: Rectangle, viewport: &Rectangle) {
         self.as_mut().container(id, bounds, viewport);
+    }
+
+    fn focus_scope(&mut self, id: Option<&Id>, bounds: Rectangle) {
+        self.as_mut().focus_scope(id, bounds);
+    }
+
+    fn accessible(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn Accessible) {
+        self.as_mut().accessible(id, bounds, state);
     }
 
     fn focusable(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn Focusable) {
@@ -171,6 +191,14 @@ where
             self.operation.container(id, bounds, viewport);
         }
 
+        fn focus_scope(&mut self, id: Option<&Id>, bounds: Rectangle) {
+            self.operation.focus_scope(id, bounds);
+        }
+
+        fn accessible(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn Accessible) {
+            self.operation.accessible(id, bounds, state);
+        }
+
         fn focusable(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn Focusable) {
             self.operation.focusable(id, bounds, state);
         }
@@ -245,6 +273,19 @@ where
                     operation.container(id, bounds, viewport);
                 }
 
+                fn focus_scope(&mut self, id: Option<&Id>, bounds: Rectangle) {
+                    self.operation.focus_scope(id, bounds);
+                }
+
+                fn accessible(
+                    &mut self,
+                    id: Option<&Id>,
+                    bounds: Rectangle,
+                    state: &mut dyn Accessible,
+                ) {
+                    self.operation.accessible(id, bounds, state);
+                }
+
                 fn scrollable(
                     &mut self,
                     id: Option<&Id>,
@@ -291,6 +332,14 @@ where
 
         fn container(&mut self, id: Option<&Id>, bounds: Rectangle, viewport: &Rectangle) {
             self.operation.container(id, bounds, viewport);
+        }
+
+        fn focus_scope(&mut self, id: Option<&Id>, bounds: Rectangle) {
+            self.operation.focus_scope(id, bounds);
+        }
+
+        fn accessible(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn Accessible) {
+            self.operation.accessible(id, bounds, state);
         }
 
         fn focusable(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn Focusable) {
@@ -370,6 +419,14 @@ where
 
         fn container(&mut self, id: Option<&Id>, bounds: Rectangle, viewport: &Rectangle) {
             self.operation.container(id, bounds, viewport);
+        }
+
+        fn focus_scope(&mut self, id: Option<&Id>, bounds: Rectangle) {
+            self.operation.focus_scope(id, bounds);
+        }
+
+        fn accessible(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn Accessible) {
+            self.operation.accessible(id, bounds, state);
         }
 
         fn focusable(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn Focusable) {

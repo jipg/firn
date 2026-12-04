@@ -928,7 +928,7 @@ fn visual_lines_offset(line: usize, buffer: &cosmic_text::Buffer) -> i32 {
     visual_lines_offset as i32 * if scroll.line < line { 1 } else { -1 }
 }
 
-fn to_motion(motion: Motion) -> cosmic_text::Motion {
+pub(super) fn to_motion(motion: Motion) -> cosmic_text::Motion {
     match motion {
         Motion::Left => cosmic_text::Motion::Left,
         Motion::Right => cosmic_text::Motion::Right,

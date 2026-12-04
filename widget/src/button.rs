@@ -16,15 +16,18 @@
 //!     button("Press me!").on_press(Message::ButtonPressed)
 //! }
 //! ```
+use crate::core::accessibility::{self, Accessible, Node, Role};
 use crate::core::border::{self, Border};
+use crate::core::keyboard::{self, key};
 use crate::core::layout;
 use crate::core::mouse;
 use crate::core::overlay;
 use crate::core::renderer;
 use crate::core::theme::palette;
 use crate::core::touch;
+use crate::core::widget::operation::{self, Operation};
 use crate::core::widget::tree::{self, Tree};
-use crate::core::widget::{Meta, Operation};
+use crate::core::widget::{self, Meta};
 use crate::core::window;
 use crate::core::{
     Background, Color, Event, Layout, Length, Padding, Rectangle, Shadow, Shell, Size, Theme,
@@ -72,6 +75,7 @@ pub struct Button<'a, Message, W = crate::Element<'a, Message>, Theme = crate::T
 where
     Theme: Catalog,
 {
+    id: Option<widget::Id>,
     content: W,
     on_press: Option<OnPress<'a, Message>>,
     width: Length,
@@ -103,6 +107,7 @@ where
     /// Creates a new [`Button`] with the given content.
     pub fn new(content: W) -> Self {
         Button {
+            id: None,
             content,
             on_press: None,
             width: Length::Fit,
@@ -112,6 +117,12 @@ where
             class: Theme::default(),
             status: None,
         }
+    }
+
+    /// Sets the [`widget::Id`] of the [`Button`].
+    pub fn id(mut self, id: impl Into<widget::Id>) -> Self {
+        self.id = Some(id.into());
+        self
     }
 
     /// Sets the width of the [`Button`].
@@ -207,6 +218,27 @@ where
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 struct State {
     is_pressed: bool,
+    is_focused: bool,
+    /// Whether the focus arrived by the keyboard, so it has to be shown.
+    is_focus_visible: bool,
+    /// Whether assistive technology has pressed the button.
+    is_activated: bool,
+}
+
+impl operation::Focusable for State {
+    fn is_focused(&self) -> bool {
+        self.is_focused
+    }
+
+    fn focus(&mut self) {
+        self.is_focused = true;
+        self.is_focus_visible = true;
+    }
+
+    fn unfocus(&mut self) {
+        self.is_focused = false;
+        self.is_focus_visible = false;
+    }
 }
 
 impl<'a, Message, W, Theme> Meta for Button<'a, Message, W, Theme> where Theme: Catalog {}
@@ -265,7 +297,53 @@ where
         renderer: &Renderer,
         operation: &mut dyn Operation,
     ) {
-        operation.container(None, layout.bounds(), viewport);
+        struct Operand<'a> {
+            state: &'a mut State,
+            is_disabled: bool,
+        }
+
+        impl Accessible for Operand<'_> {
+            fn node(&self) -> Node {
+                let mut node = Node::new(Role::Button);
+
+                if self.is_disabled {
+                    node.set_disabled();
+                }
+
+                node
+            }
+
+            fn is_focused(&self) -> Option<bool> {
+                (!self.is_disabled).then_some(self.state.is_focused)
+            }
+
+            fn is_pressable(&self) -> bool {
+                !self.is_disabled
+            }
+
+            fn perform(&mut self, command: accessibility::Command) {
+                if self.is_disabled {
+                    return;
+                }
+
+                operation::Focusable::focus(self.state);
+                self.state.is_activated = command == accessibility::Command::Press;
+            }
+        }
+
+        let id = self.id.as_ref();
+        let bounds = layout.bounds();
+        let state = tree.state.downcast_mut::<State>();
+        let is_disabled = self.on_press.is_none();
+
+        operation.container(id, bounds, viewport);
+
+        if !is_disabled {
+            operation.focusable(id, bounds, state);
+        }
+
+        operation.accessible(id, bounds, &mut Operand { state, is_disabled });
+
         operation.traverse(&mut |operation| {
             let (layout, tree) = layout.iter_mut(&mut tree.children).next().unwrap();
 
@@ -306,12 +384,39 @@ where
                 if self.on_press.is_some() =>
             {
                 let bounds = layout.bounds();
+                let state = tree.state.downcast_mut::<State>();
 
-                if cursor.is_over(bounds) {
-                    let state = tree.state.downcast_mut::<State>();
+                state.is_focused = cursor.is_over(bounds);
+                state.is_focus_visible = false;
 
+                if state.is_focused {
                     state.is_pressed = true;
 
+                    shell.capture_event();
+                }
+            }
+            Event::Waken => {
+                let state = tree.state.downcast_mut::<State>();
+
+                if std::mem::take(&mut state.is_activated)
+                    && let Some(on_press) = &self.on_press
+                {
+                    shell.publish(on_press.get());
+                }
+            }
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key: keyboard::Key::Named(key::Named::Enter | key::Named::Space),
+                repeat: false,
+                ..
+            }) => {
+                let state = tree.state.downcast_mut::<State>();
+
+                if let Some(on_press) = &self.on_press
+                    && state.is_focused
+                {
+                    state.is_focus_visible = true;
+
+                    shell.publish(on_press.get());
                     shell.capture_event();
                 }
             }
@@ -346,9 +451,13 @@ where
 
             if state.is_pressed {
                 Status::Pressed
+            } else if state.is_focus_visible {
+                Status::Focused
             } else {
                 Status::Hovered
             }
+        } else if tree.state.downcast_ref::<State>().is_focus_visible {
+            Status::Focused
         } else {
             Status::Active
         };
@@ -457,6 +566,8 @@ pub enum Status {
     Hovered,
     /// The [`Button`] is being pressed.
     Pressed,
+    /// The [`Button`] has the focus of the keyboard.
+    Focused,
     /// The [`Button`] cannot be pressed.
     Disabled,
 }
@@ -585,6 +696,7 @@ pub fn primary(theme: &Theme, status: Status) -> Style {
             background: Some(Background::Color(palette.primary.strong.color)),
             ..base
         },
+        Status::Focused => focused(theme, base),
         Status::Disabled => disabled(base),
     }
 }
@@ -600,6 +712,7 @@ pub fn secondary(theme: &Theme, status: Status) -> Style {
             background: Some(Background::Color(palette.secondary.strong.color)),
             ..base
         },
+        Status::Focused => focused(theme, base),
         Status::Disabled => disabled(base),
     }
 }
@@ -615,6 +728,7 @@ pub fn success(theme: &Theme, status: Status) -> Style {
             background: Some(Background::Color(palette.success.strong.color)),
             ..base
         },
+        Status::Focused => focused(theme, base),
         Status::Disabled => disabled(base),
     }
 }
@@ -630,6 +744,7 @@ pub fn warning(theme: &Theme, status: Status) -> Style {
             background: Some(Background::Color(palette.warning.strong.color)),
             ..base
         },
+        Status::Focused => focused(theme, base),
         Status::Disabled => disabled(base),
     }
 }
@@ -645,6 +760,7 @@ pub fn danger(theme: &Theme, status: Status) -> Style {
             background: Some(Background::Color(palette.danger.strong.color)),
             ..base
         },
+        Status::Focused => focused(theme, base),
         Status::Disabled => disabled(base),
     }
 }
@@ -664,6 +780,7 @@ pub fn text(theme: &Theme, status: Status) -> Style {
             text_color: palette.background.base.text.scale_alpha(0.8),
             ..base
         },
+        Status::Focused => focused(theme, base),
         Status::Disabled => disabled(base),
     }
 }
@@ -683,6 +800,7 @@ pub fn background(theme: &Theme, status: Status) -> Style {
             background: Some(Background::Color(palette.background.weak.color)),
             ..base
         },
+        Status::Focused => focused(theme, base),
         Status::Disabled => disabled(base),
     }
 }
@@ -702,6 +820,7 @@ pub fn subtle(theme: &Theme, status: Status) -> Style {
             background: Some(Background::Color(palette.background.weaker.color)),
             ..base
         },
+        Status::Focused => focused(theme, base),
         Status::Disabled => disabled(base),
     }
 }
@@ -712,6 +831,17 @@ fn styled(pair: palette::Pair) -> Style {
         text_color: pair.text,
         border: border::rounded(2),
         ..Style::default()
+    }
+}
+
+fn focused(theme: &Theme, style: Style) -> Style {
+    Style {
+        border: Border {
+            color: theme.palette().background.base.text,
+            width: 2.0,
+            ..style.border
+        },
+        ..style
     }
 }
 

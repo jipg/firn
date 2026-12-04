@@ -95,6 +95,10 @@ where
         self.viewport.physical_size()
     }
 
+    pub fn title(&self) -> &str {
+        &self.title
+    }
+
     pub fn logical_size(&self) -> Size<f32> {
         self.viewport.logical_size()
     }

@@ -29,6 +29,7 @@ pub use winit;
 pub mod clipboard;
 pub mod conversion;
 
+mod accessibility;
 mod error;
 mod proxy;
 mod window;
@@ -912,6 +913,19 @@ async fn run_instance<P>(
                         );
                         draw_span.finish();
 
+                        if let Some(accessibility) = &mut window.accessibility {
+                            accessibility.update(|| {
+                                let mut tree = runtime::accessibility::Builder::new();
+                                interface.operate(&window.renderer, &mut tree);
+
+                                tree.finish(
+                                    window.state.title(),
+                                    logical_size,
+                                    window.state.scale_factor(),
+                                )
+                            });
+                        }
+
                         if let user_interface::State::Updated {
                             redraw_request,
                             input_method,
@@ -1011,6 +1025,10 @@ async fn run_instance<P>(
                         let Some((id, window)) = window_manager.get_mut_alias(window_id) else {
                             continue;
                         };
+
+                        if let Some(accessibility) = &mut window.accessibility {
+                            accessibility.process(&window_event);
+                        }
 
                         match window_event {
                             winit::event::WindowEvent::Resized(_)
@@ -1769,6 +1787,28 @@ fn run_action<'a, P, C>(
         },
         Action::Event { window, event } => {
             events.push((window, event));
+        }
+        Action::Accessibility {
+            window: id,
+            request,
+        } => {
+            let Some(window) = window_manager.get_mut(id) else {
+                return;
+            };
+
+            if let Some(request) = request
+                && let Some(ui) = interfaces.get_mut(&id)
+            {
+                ui.operate(
+                    &window.renderer,
+                    &mut runtime::accessibility::Builder::perform(request),
+                );
+
+                // Let the widgets react to the request
+                events.push((id, core::Event::Waken));
+            }
+
+            window.raw.request_redraw();
         }
         Action::Tick => {
             for (_id, window) in window_manager.iter_mut() {
