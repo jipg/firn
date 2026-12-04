@@ -90,7 +90,7 @@ impl Builder {
 
         let mut entries = self.entries;
 
-        for i in (0..entries.len()).rev() {
+        for i in 0..entries.len() {
             if !is_usable(&entries[i]) {
                 continue;
             }
@@ -104,11 +104,10 @@ impl Builder {
             }
 
             let id = entries[i].id;
-            let parent = parent.map_or(&mut root, |parent| &mut entries[parent].node);
 
-            let mut children = vec![id];
-            children.extend_from_slice(parent.children());
-            parent.set_children(children);
+            parent
+                .map_or(&mut root, |parent| &mut entries[parent].node)
+                .push_child(id);
         }
 
         let mut nodes = vec![(ROOT, root)];
