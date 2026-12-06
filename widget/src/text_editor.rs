@@ -354,6 +354,8 @@ where
 
     fn layout(&mut self, tree: &mut widget::Tree, renderer: &Renderer, limits: &layout::Limits) {
         let mut internal = self.content.0.borrow_mut();
+        let direction = tree.direction;
+        let padding = direction.padding(self.padding);
         let state = tree.state.downcast_mut::<State<Parser>>();
 
         if state.parser_settings != self.parser_settings {
@@ -362,10 +364,7 @@ where
             state.parser_settings = self.parser_settings.clone();
         }
 
-        let limits = limits
-            .width(self.width)
-            .height(self.height)
-            .shrink(self.padding);
+        let limits = limits.width(self.width).height(self.height).shrink(padding);
 
         internal.editor.update(
             limits.bounds(),
@@ -373,14 +372,14 @@ where
             self.text_size.unwrap_or_else(|| renderer.text_size()),
             self.line_height.unwrap_or_else(|| renderer.line_height()),
             self.wrapping,
-            text::Alignment::Default,
+            direction.text(text::Alignment::Default),
             renderer.hint_factor(),
             state.parser.borrow_mut().deref_mut(),
         );
 
         let bounds = limits.resolve(self.width, self.height, internal.editor.min_bounds());
 
-        tree.size = bounds.expand(self.padding);
+        tree.size = bounds.expand(padding);
     }
 
     fn update(
@@ -443,7 +442,7 @@ where
             &self.content.0.borrow().editor,
             event,
             layout.bounds(),
-            self.padding,
+            layout.direction().padding(self.padding),
             cursor,
             self.key_binding
                 .as_deref()
@@ -471,9 +470,13 @@ where
             self.last_status = Some(status);
 
             shell.request_input_method(
-                &state
-                    .editor
-                    .input_method(editor, layout.bounds().shrink(self.padding).position()),
+                &state.editor.input_method(
+                    editor,
+                    layout
+                        .bounds()
+                        .shrink(layout.direction().padding(self.padding))
+                        .position(),
+                ),
             );
         } else if self
             .last_status
@@ -533,7 +536,8 @@ where
             style.background,
         );
 
-        let text_bounds = bounds.shrink(self.padding);
+        let direction = layout.direction();
+        let text_bounds = bounds.shrink(direction.padding(self.padding));
 
         if internal.editor.is_empty()
             && let Some(placeholder) = &self.placeholder
@@ -545,14 +549,17 @@ where
                     size: self.text_size.unwrap_or_else(|| renderer.text_size()),
                     line_height: self.line_height.unwrap_or_else(|| renderer.line_height()),
                     font,
-                    align_x: text::Alignment::Default,
+                    align_x: direction.text(text::Alignment::Default),
                     align_y: alignment::Vertical::Top,
                     shaping: text::Shaping::Advanced,
                     wrapping: self.wrapping,
                     ellipsis: text::Ellipsis::None,
                     hint_factor: renderer.hint_factor(),
                 },
-                text_bounds.position(),
+                crate::core::Point::new(
+                    direction.place(text_bounds.x, text_bounds.width, 0.0, 0.0),
+                    text_bounds.y,
+                ),
                 style.placeholder,
                 text_bounds,
             );

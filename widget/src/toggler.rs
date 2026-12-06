@@ -258,6 +258,7 @@ where
 
     fn layout(&mut self, tree: &mut Tree, renderer: &Renderer, limits: &layout::Limits) {
         let limits = limits.width(self.width);
+        let direction = tree.direction;
 
         let size = if renderer::CRISP {
             let scale_factor = renderer.hint_factor().unwrap_or(1.0);
@@ -285,7 +286,7 @@ where
                     line_height: self.line_height,
                     size: self.text_size,
                     font: self.font,
-                    align_x: self.alignment,
+                    align_x: direction.text(self.alignment),
                     align_y: alignment::Vertical::Top,
                     shaping: self.text_shaping,
                     wrapping: self.wrapping,
@@ -446,17 +447,22 @@ where
 
             let padding = (style.padding_ratio * bounds.height).round();
 
-            Rectangle {
-                x: bounds.x
-                    + if self.is_toggled {
-                        bounds.width - bounds.height + padding
-                    } else {
-                        padding
-                    },
-                y: bounds.y + padding,
-                width: bounds.height - (2.0 * padding),
-                height: bounds.height - (2.0 * padding),
-            }
+            // The toggle is at the start when off and at the end when on, so
+            // it moves the other way in a right-to-left layout.
+            layout.direction().mirror(
+                Rectangle {
+                    x: bounds.x
+                        + if self.is_toggled {
+                            bounds.width - bounds.height + padding
+                        } else {
+                            padding
+                        },
+                    y: bounds.y + padding,
+                    width: bounds.height - (2.0 * padding),
+                    height: bounds.height - (2.0 * padding),
+                },
+                bounds,
+            )
         };
 
         renderer.fill_quad(

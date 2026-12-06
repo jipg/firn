@@ -260,6 +260,10 @@ where
             let locate = |cursor_position: Point| -> Option<T> {
                 let bounds = layout.bounds();
 
+                // The value grows from the start, the right edge in a
+                // right-to-left layout.
+                let cursor_position = layout.direction().mirror_point(cursor_position, bounds);
+
                 if cursor_position.x <= bounds.x {
                     Some(*self.range.start())
                 } else if cursor_position.x >= bounds.x + bounds.width {
@@ -450,14 +454,21 @@ where
 
         let rail_y = bounds.y + bounds.height / 2.0;
 
+        // The rail fills from the start, the right edge in a right-to-left
+        // layout.
+        let direction = layout.direction();
+
         renderer.fill_quad(
             renderer::Quad {
-                bounds: Rectangle {
-                    x: bounds.x,
-                    y: rail_y - style.rail.width / 2.0,
-                    width: offset + handle_width / 2.0,
-                    height: style.rail.width,
-                },
+                bounds: direction.mirror(
+                    Rectangle {
+                        x: bounds.x,
+                        y: rail_y - style.rail.width / 2.0,
+                        width: offset + handle_width / 2.0,
+                        height: style.rail.width,
+                    },
+                    bounds,
+                ),
                 border: style.rail.border,
                 ..renderer::Quad::default()
             },
@@ -466,12 +477,15 @@ where
 
         renderer.fill_quad(
             renderer::Quad {
-                bounds: Rectangle {
-                    x: bounds.x + offset + handle_width / 2.0,
-                    y: rail_y - style.rail.width / 2.0,
-                    width: bounds.width - offset - handle_width / 2.0,
-                    height: style.rail.width,
-                },
+                bounds: direction.mirror(
+                    Rectangle {
+                        x: bounds.x + offset + handle_width / 2.0,
+                        y: rail_y - style.rail.width / 2.0,
+                        width: bounds.width - offset - handle_width / 2.0,
+                        height: style.rail.width,
+                    },
+                    bounds,
+                ),
                 border: style.rail.border,
                 ..renderer::Quad::default()
             },
@@ -480,12 +494,15 @@ where
 
         renderer.fill_quad(
             renderer::Quad {
-                bounds: Rectangle {
-                    x: bounds.x + offset,
-                    y: rail_y - handle_height / 2.0,
-                    width: handle_width,
-                    height: handle_height,
-                },
+                bounds: direction.mirror(
+                    Rectangle {
+                        x: bounds.x + offset,
+                        y: rail_y - handle_height / 2.0,
+                        width: handle_width,
+                        height: handle_height,
+                    },
+                    bounds,
+                ),
                 border: Border {
                     radius: handle_border_radius,
                     width: style.handle.border_width,

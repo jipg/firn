@@ -1585,6 +1585,17 @@ pub fn mouse_area<'a, Message, W>(widget: W) -> MouseArea<'a, Message, W> {
     MouseArea::new(widget)
 }
 
+/// Creates a new [`Directionality`], which lays out its content in the given
+/// [`layout::Direction`](crate::core::layout::Direction).
+///
+/// [`Directionality`]: crate::Directionality
+pub fn directionality<'a, Message, Theme, Renderer>(
+    direction: crate::core::layout::Direction,
+    content: impl Widget<Message, Theme, Renderer> + 'a,
+) -> crate::Directionality<'a, Message, Theme, Renderer> {
+    crate::Directionality::new(direction, content)
+}
+
 /// A widget that applies any `Theme` to its contents.
 pub fn themer<'a, Message, Theme, Renderer>(
     theme: Option<Theme>,

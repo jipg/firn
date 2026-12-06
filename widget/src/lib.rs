@@ -24,6 +24,7 @@ pub mod checkbox;
 pub mod combo_box;
 pub mod component;
 pub mod container;
+pub mod directionality;
 pub mod float;
 pub mod grid;
 pub mod keyed;
@@ -68,6 +69,8 @@ pub use combo_box::ComboBox;
 pub use component::Component;
 #[doc(no_inline)]
 pub use container::Container;
+#[doc(no_inline)]
+pub use directionality::Directionality;
 #[doc(no_inline)]
 pub use float::Float;
 #[doc(no_inline)]

@@ -484,12 +484,17 @@ where
 
                 renderer.fill_quad(
                     renderer::Quad {
-                        bounds: Rectangle {
-                            x: bounds.x + x,
-                            y: bounds.y,
-                            width: self.separator_x,
-                            height: bounds.height,
-                        },
+                        // The columns go from the start, the right edge in a
+                        // right-to-left layout, and so do their separators.
+                        bounds: layout.direction().mirror(
+                            Rectangle {
+                                x: bounds.x + x,
+                                y: bounds.y,
+                                width: self.separator_x,
+                                height: bounds.height,
+                            },
+                            bounds,
+                        ),
                         snap: true,
                         ..renderer::Quad::default()
                     },

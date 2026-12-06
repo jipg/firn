@@ -298,6 +298,12 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    /// Returns the [`window::Screenshot`] of the [`Snapshot`], whose pixels a
+    /// test can inspect.
+    pub fn screenshot(&self) -> &window::Screenshot {
+        &self.screenshot
+    }
+
     /// Compares the [`Snapshot`] with the PNG image found in the given path, returning
     /// `true` if they are identical.
     ///

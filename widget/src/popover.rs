@@ -354,19 +354,23 @@ where
 
             let content_bounds = layout.bounds() + translation;
 
-            let popup_bounds = crate::overlay::Position::from(self.position).resolve(
-                content_bounds,
-                popup_size,
-                self.gap,
-                Point::ORIGIN,
-                viewport,
-                self.snap_within_viewport,
-            );
+            let popup_bounds = crate::overlay::Position::from(self.position)
+                .directed(layout.direction())
+                .resolve(
+                    content_bounds,
+                    popup_size,
+                    self.gap,
+                    Point::ORIGIN,
+                    viewport,
+                    self.snap_within_viewport,
+                );
+
+            let popup_layout = Layout::of(popup_tree).move_to(popup_bounds.position());
 
             overlays.push(overlay::Element::new(Box::new(Overlay {
                 content: popup,
                 tree: popup_tree,
-                layout: Layout::new(popup_size).move_to(popup_bounds.position()),
+                layout: popup_layout,
                 content_bounds,
                 on_close: self.on_close.clone(),
                 viewport,

@@ -1,4 +1,5 @@
 //! Store internal widget state in a state tree to ensure continuity.
+use crate::layout;
 use crate::{Size, Vector, Widget};
 
 use std::any::{self, Any};
@@ -16,6 +17,10 @@ pub struct Tree {
     pub state: State,
 
     /// The translation of the widget, relative to its parent.
+    ///
+    /// The horizontal translation is measured from the start of the parent,
+    /// which is its right edge if the parent lays out its children from
+    /// right to left. A [`Layout`](crate::Layout) turns it into a position.
     pub translation: Vector,
 
     /// The size of the widget.
@@ -23,6 +28,11 @@ pub struct Tree {
 
     /// The children of the widget.
     pub children: Vec<Tree>,
+
+    /// The [`layout::Direction`] in which the widget lays out its children.
+    ///
+    /// A new tree takes the direction of the tree it is created in.
+    pub direction: layout::Direction,
 }
 
 impl Tree {
@@ -34,6 +44,7 @@ impl Tree {
             translation: Vector::ZERO,
             size: Size::ZERO,
             children: Vec::new(),
+            direction: layout::Direction::LeftToRight,
         }
     }
 
@@ -45,6 +56,17 @@ impl Tree {
             translation: Vector::ZERO,
             size: Size::ZERO,
             children: Vec::new(),
+            direction: layout::Direction::LeftToRight,
+        }
+    }
+
+    /// Sets the [`layout::Direction`] of the [`Tree`] and of every tree below
+    /// it.
+    pub fn set_direction(&mut self, direction: layout::Direction) {
+        self.direction = direction;
+
+        for child in &mut self.children {
+            child.set_direction(direction);
         }
     }
 
@@ -61,7 +83,10 @@ impl Tree {
         new: &mut impl Widget<Message, Theme, Renderer>,
     ) {
         if self.tag != new.tag() {
+            let direction = self.direction;
+
             *self = Self::new(new);
+            self.direction = direction;
         }
 
         new.diff(self);
@@ -72,7 +97,13 @@ impl Tree {
         &mut self,
         new_children: &mut [impl Widget<Message, Theme, Renderer>],
     ) {
-        diff_children(&mut self.children, new_children);
+        let direction = self.direction;
+
+        diff_children_custom(&mut self.children, new_children, Tree::diff, |widget| {
+            let mut tree = Tree::new(widget);
+            tree.set_direction(direction);
+            tree
+        });
     }
 
     /// Reconciles the children of the tree with the provided list of widgets using custom
@@ -83,7 +114,13 @@ impl Tree {
         diff: impl Fn(&mut Tree, &mut T),
         new_state: impl Fn(&T) -> Self,
     ) {
-        diff_children_custom(&mut self.children, new_children, diff, new_state);
+        let direction = self.direction;
+
+        diff_children_custom(&mut self.children, new_children, diff, |widget| {
+            let mut tree = new_state(widget);
+            tree.set_direction(direction);
+            tree
+        });
     }
 }
 

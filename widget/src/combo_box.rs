@@ -718,6 +718,7 @@ where
                 .width(bounds.width)
                 .height(self.menu_height)
                 .padding(self.padding)
+                .direction(layout.direction())
                 .shaping(self.shaping)
                 .ellipsis(self.ellipsis);
 

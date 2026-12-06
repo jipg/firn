@@ -255,6 +255,8 @@ where
     }
 
     fn layout(&mut self, tree: &mut Tree, renderer: &Renderer, limits: &layout::Limits) {
+        let align_x = tree.direction.text(self.align_x);
+
         tree.size = layout(
             tree.state
                 .downcast_mut::<State<Link, Renderer::Paragraph>>(),
@@ -266,7 +268,7 @@ where
             self.line_height,
             self.size,
             self.font,
-            self.align_x,
+            align_x,
             self.align_y,
             self.wrapping,
             self.ellipsis,

@@ -350,6 +350,37 @@ impl Direction {
         }
     }
 
+    /// Resolves the [`Direction`] for the given [`layout::Direction`].
+    ///
+    /// Horizontal scrolling starts at the start of the layout, so in a
+    /// right-to-left layout the horizontal [`Anchor`] swaps: content anchored
+    /// to the start shows its right end first.
+    fn directed(self, layout: layout::Direction) -> Self {
+        if !layout.is_right_to_left() {
+            return self;
+        }
+
+        let flip = |scrollbar: Scrollbar| Scrollbar {
+            alignment: match scrollbar.alignment {
+                Anchor::Start => Anchor::End,
+                Anchor::End => Anchor::Start,
+            },
+            ..scrollbar
+        };
+
+        match self {
+            Self::Vertical(scrollbar) => Self::Vertical(scrollbar),
+            Self::Horizontal(scrollbar) => Self::Horizontal(flip(scrollbar)),
+            Self::Both {
+                vertical,
+                horizontal,
+            } => Self::Both {
+                vertical,
+                horizontal: flip(horizontal),
+            },
+        }
+    }
+
     fn align(&self, delta: Vector) -> Vector {
         let horizontal_alignment = self.horizontal().map(|p| p.alignment).unwrap_or_default();
 
@@ -601,6 +632,18 @@ where
             }
             _ => layout(tree, 0.0, 0.0),
         }
+
+        // Content that scrolls horizontally is placed at the left edge in
+        // every direction, and the anchor of the axis swaps instead (see
+        // `Direction::directed`), so that scrolling moves it the way the
+        // pointer and the wheel go. Content narrower than the scrollable
+        // stays at the start.
+        if tree.direction.is_right_to_left() && self.direction.horizontal().is_some() {
+            let width = tree.size.width;
+            let content = &mut tree.children[0];
+
+            content.translation.x += (width - content.size.width).min(0.0);
+        }
     }
 
     fn operate(
@@ -650,7 +693,13 @@ where
         let content = content_layout.size();
 
         let state = tree.state.downcast_mut::<State>();
-        let scrollbars = Scrollbars::new(state.last_translation, self.direction, bounds, content);
+        let scrollbars = Scrollbars::new(
+            state.last_translation,
+            self.direction.directed(layout.direction()),
+            layout.direction(),
+            bounds,
+            content,
+        );
         let mouse_over_scrollbar = scrollbars.is_mouse_over(cursor);
         let last_offsets = (state.offset_x, state.offset_y);
 
@@ -662,7 +711,7 @@ where
             cursor_over_scrollable,
             &scrollbars,
             mouse_over_scrollbar,
-            self.direction,
+            self.direction.directed(layout.direction()),
             self.smooth_scroll,
             self.click_to_scroll,
         );
@@ -673,7 +722,11 @@ where
             on_scroll(scroll).perform(state, bounds, content, shell);
 
             if let Event::Window(window::Event::RedrawRequested(_now)) = event {
-                state.last_translation = state.translation(self.direction, bounds.size(), content);
+                state.last_translation = state.translation(
+                    self.direction.directed(layout.direction()),
+                    bounds.size(),
+                    content,
+                );
             }
         }
 
@@ -720,7 +773,7 @@ where
                 cursor,
                 cursor_over_scrollable,
                 mouse_over_scrollbar,
-                self.direction,
+                self.direction.directed(layout.direction()),
                 self.smooth_scroll,
                 self.auto_scroll,
                 shell.is_event_captured(),
@@ -800,7 +853,13 @@ where
         let content = content_layout.size();
 
         let translation = state.last_translation;
-        let scrollbars = Scrollbars::new(translation, self.direction, bounds, content);
+        let scrollbars = Scrollbars::new(
+            translation,
+            self.direction.directed(layout.direction()),
+            layout.direction(),
+            bounds,
+            content,
+        );
         let cursor_over_scrollable = cursor.position_over(bounds);
         let mouse_over_scrollbar = scrollbars.is_mouse_over(cursor);
 
@@ -951,7 +1010,13 @@ where
         let content = content_layout.size();
 
         let translation = state.last_translation;
-        let scrollbars = Scrollbars::new(translation, self.direction, bounds, content);
+        let scrollbars = Scrollbars::new(
+            translation,
+            self.direction.directed(layout.direction()),
+            layout.direction(),
+            bounds,
+            content,
+        );
         let mouse_over_scrollbar = scrollbars.is_mouse_over(cursor);
 
         let cursor = match cursor_over_scrollable {
@@ -997,7 +1062,13 @@ where
         );
 
         let icon = if let Interaction::AutoScrolling { origin, .. } = state.interaction {
-            let scrollbars = Scrollbars::new(offset, self.direction, bounds, content);
+            let scrollbars = Scrollbars::new(
+                offset,
+                self.direction.directed(layout.direction()),
+                layout.direction(),
+                bounds,
+                content,
+            );
 
             Some(overlay::Element::new(Box::new(AutoScrollIcon {
                 origin,
@@ -2643,7 +2714,8 @@ impl State {
             // from the current translation, so that the pause and stop
             // conditions are evaluated against the scroller as of this frame
             if let Interaction::RailHeld(mut rail) = self.interaction {
-                let scrollbars = Scrollbars::new(translation, direction, bounds, content);
+                let scrollbars =
+                    Scrollbars::new(translation, direction, scrollbars.layout, bounds, content);
 
                 let scrollbar = match rail.axis {
                     Axis::X => scrollbars.x.as_ref(),
@@ -3153,11 +3225,18 @@ enum Hit {
 struct Scrollbars {
     y: Option<internals::Scrollbar>,
     x: Option<internals::Scrollbar>,
+    layout: layout::Direction,
 }
 
 impl Scrollbars {
     /// Create y and/or x scrollbar(s) if content is overflowing the [`Scrollable`] bounds.
-    fn new(translation: Vector, direction: Direction, bounds: Rectangle, content: Size) -> Self {
+    fn new(
+        translation: Vector,
+        direction: Direction,
+        layout: layout::Direction,
+        bounds: Rectangle,
+        content: Size,
+    ) -> Self {
         let show_scrollbar_x = direction
             .horizontal()
             .filter(|_scrollbar| content.width > bounds.width);
@@ -3225,6 +3304,14 @@ impl Scrollbars {
                 })
             };
 
+            // The vertical scrollbar sits at the end of the layout, the left
+            // edge in a right-to-left layout.
+            let total_scrollbar_bounds = layout.mirror(total_scrollbar_bounds, bounds);
+            let scrollbar_bounds = layout.mirror(scrollbar_bounds, bounds);
+            let scroller = scroller.map(|scroller| internals::Scroller {
+                bounds: layout.mirror(scroller.bounds, bounds),
+            });
+
             Some(internals::Scrollbar {
                 total_bounds: total_scrollbar_bounds,
                 bounds: scrollbar_bounds,
@@ -3258,9 +3345,19 @@ impl Scrollbars {
             // the scrollbar without affecting the layout
             let scrollbar_width = (bounds.width - scrollbar_y_width - 2.0 * padding).max(0.0);
 
+            // The horizontal scrollbar leaves the corner of the vertical one
+            // free, at the left in a right-to-left layout.
+            let scrollbar_x = bounds.x
+                + padding
+                + if layout.is_right_to_left() {
+                    scrollbar_y_width
+                } else {
+                    0.0
+                };
+
             // Total bounds of the scrollbar + margin + scroller width
             let total_scrollbar_bounds = Rectangle {
-                x: bounds.x + padding,
+                x: scrollbar_x,
                 y: bounds.y + bounds.height - total_scrollbar_height,
                 width: scrollbar_width,
                 height: total_scrollbar_height,
@@ -3268,7 +3365,7 @@ impl Scrollbars {
 
             // Bounds of just the scrollbar
             let scrollbar_bounds = Rectangle {
-                x: bounds.x + padding,
+                x: scrollbar_x,
                 y: bounds.y + bounds.height - total_scrollbar_height / 2.0 - width / 2.0,
                 width: scrollbar_width,
                 height: width,
@@ -3312,6 +3409,7 @@ impl Scrollbars {
         Self {
             y: y_scrollbar,
             x: x_scrollbar,
+            layout,
         }
     }
 

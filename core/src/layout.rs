@@ -1,19 +1,28 @@
 //! Position your widgets properly.
+mod direction;
 mod limits;
 
 pub mod flex;
 
+pub use direction::Direction;
 pub use limits::Limits;
 
 use crate::widget;
 use crate::{Length, Padding, Point, Rectangle, Size, Vector};
 
 /// The bounds of a widget and its children, using absolute coordinates.
+///
+/// A widget places its children from the start of the horizontal axis, as
+/// the translations of their [`widget::Tree`]. A [`Layout`] turns those
+/// translations into positions on the screen with the [`Direction`] of the
+/// widget, so the children of a widget laid out from right to left are
+/// placed from its right edge.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Layout {
     position: Point,
     size: Size,
     parent: Option<Rectangle>,
+    direction: Direction,
 }
 
 impl Layout {
@@ -23,7 +32,23 @@ impl Layout {
             position: Point::ORIGIN,
             size,
             parent: None,
+            direction: Direction::LeftToRight,
         }
+    }
+
+    /// Creates a new [`Layout`] for the given [`widget::Tree`] at the origin,
+    /// with its size and its [`Direction`].
+    pub fn of(tree: &widget::Tree) -> Self {
+        Self {
+            direction: tree.direction,
+            ..Self::new(tree.size)
+        }
+    }
+
+    /// Returns the [`Direction`] in which the widget of this [`Layout`] lays
+    /// out its children.
+    pub fn direction(&self) -> Direction {
+        self.direction
     }
 
     /// Returns the position of the [`Layout`].
@@ -35,8 +60,7 @@ impl Layout {
     pub fn move_to(self, position: impl Into<Point>) -> Self {
         Self {
             position: position.into(),
-            size: self.size,
-            parent: self.parent,
+            ..self
         }
     }
 
@@ -77,19 +101,28 @@ impl Layout {
     }
 
     fn child(&self, child: &widget::Tree) -> Self {
+        let x = self.direction.place(
+            self.position.x,
+            self.size.width,
+            child.translation.x,
+            child.size.width,
+        );
+
         Self {
-            position: self.position + child.translation,
+            position: Point::new(x, self.position.y + child.translation.y),
             size: child.size,
             parent: Some(self.bounds()),
+            direction: child.direction,
         }
     }
 }
 
 /// Lays out two children side by side in the provided [`widget::Tree`].
 ///
-/// The tree must have exactly two children. The first is placed at the left
-/// edge, and the second to its right after `spacing`, both vertically
-/// centered with respect to each other.
+/// The tree must have exactly two children. The first is placed at the start
+/// edge, and the second after it and `spacing`, both vertically centered with
+/// respect to each other. The start is the left edge, or the right edge in a
+/// right-to-left [`Direction`].
 ///
 /// The resulting size is stored in the tree, along with the children's
 /// sizes and translations.

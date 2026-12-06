@@ -480,6 +480,7 @@ where
         viewport: &Rectangle,
     ) {
         let bounds = layout.bounds();
+        let direction = layout.direction();
         let (layout, tree) = layout.iter(&tree.children).next().unwrap();
         let style = theme.style(&self.class, self.status.unwrap_or(Status::Disabled));
 
@@ -487,7 +488,12 @@ where
             renderer.fill_quad(
                 renderer::Quad {
                     bounds,
-                    border: style.border,
+                    // The corners on the left are those at the start, on the
+                    // right in a right-to-left layout.
+                    border: Border {
+                        radius: direction.radius(style.border.radius),
+                        ..style.border
+                    },
                     shadow: style.shadow,
                     snap: style.snap,
                 },

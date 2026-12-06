@@ -399,6 +399,7 @@ where
 
     fn layout(&mut self, tree: &mut Tree, renderer: &Renderer, limits: &layout::Limits) {
         let bounds = limits.resolve(self.width, self.height, Size::ZERO);
+        let direction = tree.direction;
         let regions = self
             .internal
             .layout()
@@ -428,7 +429,17 @@ where
 
             content.layout(child, renderer, &layout::Limits::new(size, size));
 
-            child.translation = Vector::new(region.x, region.y);
+            // The regions are where the user placed each pane, so they keep
+            // their place in every direction: the translation is measured
+            // from the start, which is the right edge in a right-to-left
+            // layout.
+            let x = if direction.is_right_to_left() {
+                bounds.width - region.x - region.width
+            } else {
+                region.x
+            };
+
+            child.translation = Vector::new(x, region.y);
         }
 
         tree.size = bounds;
