@@ -32,6 +32,7 @@ where
     width: f32,
     height: Length,
     padding: Padding,
+    direction: layout::Direction,
     text_size: Option<Pixels>,
     line_height: Option<text::LineHeight>,
     shaping: text::Shaping,
@@ -68,6 +69,7 @@ where
             width: 0.0,
             height: Length::Shrink,
             padding: Padding::ZERO,
+            direction: layout::Direction::LeftToRight,
             text_size: None,
             line_height: None,
             shaping: text::Shaping::default(),
@@ -92,6 +94,13 @@ where
     /// Sets the [`Padding`] of the [`Menu`].
     pub fn padding<P: Into<Padding>>(mut self, padding: P) -> Self {
         self.padding = padding.into();
+        self
+    }
+
+    /// Sets the [`layout::Direction`] of the [`Menu`], which places the text
+    /// of its options at the start.
+    pub fn direction(mut self, direction: layout::Direction) -> Self {
+        self.direction = direction;
         self
     }
 
@@ -211,6 +220,7 @@ where
             on_selected,
             on_option_hovered,
             padding,
+            direction,
             font,
             text_size,
             line_height,
@@ -253,10 +263,11 @@ where
         )
         .width(width);
 
+        state.tree.set_direction(direction);
         state.tree.diff::<_, _, Renderer>(&mut list);
         list.layout(&mut state.tree, renderer, &limits);
 
-        let layout = Layout::new(state.tree.size).move_to(if space_below > space_above {
+        let layout = Layout::of(&state.tree).move_to(if space_below > space_above {
             position + Vector::new(0.0, target_height)
         } else {
             position - Vector::new(0.0, state.tree.size.height)
@@ -574,6 +585,7 @@ where
     ) {
         let style = Catalog::style(theme, self.class);
         let bounds = layout.bounds();
+        let direction = layout.direction();
 
         let text_size = self.text_size.unwrap_or_else(|| renderer.text_size());
         let line_height = self.line_height.unwrap_or_else(|| renderer.line_height());
@@ -621,14 +633,17 @@ where
                     size: text_size,
                     line_height,
                     font: self.font.unwrap_or_else(|| renderer.font()),
-                    align_x: text::Alignment::Default,
+                    align_x: direction.text(text::Alignment::Default),
                     align_y: alignment::Vertical::Center,
                     shaping: self.shaping,
                     wrapping: text::Wrapping::None,
                     ellipsis: self.ellipsis,
                     hint_factor: renderer.hint_factor(),
                 },
-                Point::new(bounds.x + self.padding.left, bounds.center_y()),
+                Point::new(
+                    direction.place(bounds.x, bounds.width, self.padding.left, 0.0),
+                    bounds.center_y(),
+                ),
                 if is_selected {
                     style.selected_text_color
                 } else {

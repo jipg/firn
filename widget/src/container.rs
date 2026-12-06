@@ -304,6 +304,16 @@ where
         let bounds = layout.bounds();
         let style = theme.style(&self.class);
 
+        // The corners on the left are those at the start, on the right in a
+        // right-to-left layout.
+        let style = Style {
+            border: Border {
+                radius: layout.direction().radius(style.border.radius),
+                ..style.border
+            },
+            ..style
+        };
+
         if let Some(clipped_viewport) = bounds.intersection(viewport) {
             draw_background(renderer, &style, bounds);
 

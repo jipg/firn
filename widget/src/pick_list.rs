@@ -585,6 +585,10 @@ where
 
         let bounds = layout.bounds();
 
+        // The label sits at the start and the handle at the end, so they swap
+        // sides in a right-to-left layout.
+        let direction = layout.direction();
+
         let style = Catalog::style(
             theme,
             &self.class,
@@ -648,7 +652,7 @@ where
                     line_height,
                     font,
                     bounds: Size::new(bounds.width, f32::from(line_height.to_absolute(size))),
-                    align_x: text::Alignment::Right,
+                    align_x: direction.text(text::Alignment::Right),
                     align_y: alignment::Vertical::Center,
                     shaping,
                     wrapping: text::Wrapping::None,
@@ -656,7 +660,12 @@ where
                     hint_factor: None,
                 },
                 Point::new(
-                    bounds.x + bounds.width - self.padding.right,
+                    direction.place(
+                        bounds.x,
+                        bounds.width,
+                        bounds.width - self.padding.right,
+                        0.0,
+                    ),
                     bounds.center_y(),
                 ),
                 style.handle_color,
@@ -680,14 +689,17 @@ where
                         bounds.width - self.padding.x(),
                         f32::from(line_height.to_absolute(text_size)),
                     ),
-                    align_x: text::Alignment::Default,
+                    align_x: direction.text(text::Alignment::Default),
                     align_y: alignment::Vertical::Center,
                     shaping: self.shaping,
                     wrapping: text::Wrapping::None,
                     ellipsis: self.ellipsis,
                     hint_factor: renderer.hint_factor(),
                 },
-                Point::new(bounds.x + self.padding.left, bounds.center_y()),
+                Point::new(
+                    direction.place(bounds.x, bounds.width, self.padding.left, 0.0),
+                    bounds.center_y(),
+                ),
                 if selected.is_some() {
                     style.text_color
                 } else {
@@ -750,6 +762,7 @@ where
             .width(bounds.width)
             .height(self.menu_height)
             .padding(self.padding)
+            .direction(layout.direction())
             .font(font)
             .ellipsis(self.ellipsis)
             .shaping(self.shaping);

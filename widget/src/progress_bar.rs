@@ -201,10 +201,15 @@ where
                     ..bounds
                 }
             } else {
-                Rectangle {
-                    width: active_progress_length,
-                    ..bounds
-                }
+                // The bar fills from the start, the right edge in a
+                // right-to-left layout.
+                layout.direction().mirror(
+                    Rectangle {
+                        width: active_progress_length,
+                        ..bounds
+                    },
+                    bounds,
+                )
             };
 
             renderer.fill_quad(

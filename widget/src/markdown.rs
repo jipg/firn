@@ -1996,25 +1996,29 @@ where
 {
     let padding = settings.code_block_size / 0.85 * 0.75;
 
-    container(
-        scrollable(column(lines.iter().map(|line| {
-            rich_text(line.spans(settings, viewer.theme(), viewer.highlighter()))
-                .on_link_click(on_link_click.clone())
-                .font(settings.code_block_font)
-                .size(settings.code_block_size)
-                .line_height(settings.line_height)
-                .selectable(true)
-        })))
-        .direction(scrollable::Direction::Horizontal(
-            scrollable::Scrollbar::default()
-                .width(padding / 2.0)
-                .scroller_width(padding / 2.0),
-        ))
-        .spacing(padding),
+    // Code reads from left to right in a layout of every direction.
+    crate::directionality(
+        crate::core::layout::Direction::LeftToRight,
+        container(
+            scrollable(column(lines.iter().map(|line| {
+                rich_text(line.spans(settings, viewer.theme(), viewer.highlighter()))
+                    .on_link_click(on_link_click.clone())
+                    .font(settings.code_block_font)
+                    .size(settings.code_block_size)
+                    .line_height(settings.line_height)
+                    .selectable(true)
+            })))
+            .direction(scrollable::Direction::Horizontal(
+                scrollable::Scrollbar::default()
+                    .width(padding / 2.0)
+                    .scroller_width(padding / 2.0),
+            ))
+            .spacing(padding),
+        )
+        .width(Length::Fill)
+        .padding(padding)
+        .class(Theme::code_block()),
     )
-    .width(Length::Fill)
-    .padding(padding)
-    .class(Theme::code_block())
 }
 
 /// Displays a quote using the default look.

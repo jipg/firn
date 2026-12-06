@@ -208,7 +208,7 @@ where
         let mut redraw_request = window::RedrawRequest::Wait;
         let mut input_method = InputMethod::Disabled;
         let mut clipboard = Clipboard::new();
-        let mut layout = Layout::new(self.state.size);
+        let mut layout = Layout::of(&self.state);
         let viewport = Rectangle::with_size(self.bounds);
 
         let overlay = self.root.overlay(
@@ -257,7 +257,7 @@ where
                             &layout::Limits::new(Size::ZERO, self.bounds),
                         );
 
-                        layout = Layout::new(self.state.size);
+                        layout = Layout::of(&self.state);
                     }
 
                     maybe_overlay = {
@@ -357,7 +357,7 @@ where
                             &layout::Limits::new(Size::ZERO, self.bounds),
                         );
 
-                        layout = Layout::new(self.state.size);
+                        layout = Layout::of(&self.state);
                     }
 
                     let overlay = self.root.overlay(
@@ -564,7 +564,7 @@ where
         let viewport = Rectangle::with_size(self.bounds);
         renderer.reset(viewport);
 
-        let layout = Layout::new(self.state.size);
+        let layout = Layout::of(&self.state);
         let base_cursor = match &self.overlay {
             None | Some(mouse::Interaction::None) => cursor,
             _ => cursor.levitate(),
@@ -605,7 +605,7 @@ where
     /// Applies a [`widget::Operation`] to the [`UserInterface`].
     pub fn operate(&mut self, renderer: &Renderer, operation: &mut dyn widget::Operation) {
         let viewport = Rectangle::with_size(self.bounds);
-        let layout = Layout::new(self.state.size);
+        let layout = Layout::of(&self.state);
 
         operation.traverse(&mut |operation| {
             self.root

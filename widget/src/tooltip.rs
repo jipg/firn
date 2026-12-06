@@ -334,7 +334,7 @@ where
 
             let viewport = Rectangle::with_size(window);
 
-            let tooltip_bounds = self.position.resolve(
+            let tooltip_bounds = self.position.directed(layout.direction()).resolve(
                 content_bounds,
                 tooltip_size,
                 self.gap,
@@ -344,7 +344,7 @@ where
             );
 
             Some(overlay::Element::new(Box::new(Overlay {
-                layout: Layout::new(tooltip_size).move_to(tooltip_bounds.position()),
+                layout: Layout::of(tooltip_tree).move_to(tooltip_bounds.position()),
                 tooltip: &mut self.tooltip,
                 tree: tooltip_tree,
                 window,

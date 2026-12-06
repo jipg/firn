@@ -1,3 +1,4 @@
+use crate::core::layout;
 use crate::core::{Point, Rectangle, Size};
 
 /// The position of a popup (a popover or a tooltip) relative to the element
@@ -31,6 +32,24 @@ impl Default for Position {
 }
 
 impl Position {
+    /// Resolves the [`Position`] to the side it means in the given
+    /// [`layout::Direction`]: in a right-to-left layout, left and right swap,
+    /// so a popup placed at the start of a widget appears on its right.
+    pub fn directed(self, direction: layout::Direction) -> Self {
+        if !direction.is_right_to_left() {
+            return self;
+        }
+
+        match self {
+            Position::Auto { preference } => Position::Auto {
+                preference: preference.directed(direction),
+            },
+            Position::Left => Position::Right,
+            Position::Right => Position::Left,
+            position => position,
+        }
+    }
+
     /// Computes the [`Rectangle`] that a popup occupies for a [`Position`].
     ///
     /// All the arguments are expressed in the same coordinate space: the
@@ -109,6 +128,16 @@ pub enum Side {
 }
 
 impl Side {
+    /// Resolves the [`Side`] to the side it means in the given
+    /// [`layout::Direction`]: in a right-to-left layout, left and right swap.
+    pub fn directed(self, direction: layout::Direction) -> Self {
+        match (direction, self) {
+            (layout::Direction::RightToLeft, Side::Left) => Side::Right,
+            (layout::Direction::RightToLeft, Side::Right) => Side::Left,
+            (_, side) => side,
+        }
+    }
+
     fn with_most_available_space(
         content_bounds: Rectangle,
         viewport: Rectangle,
@@ -260,6 +289,30 @@ mod tests {
             rect,
             Rectangle::new(Point::new(50.0, -15.0), Size::new(80.0, 80.0)),
             "Right should place the popup to the right of the base"
+        );
+    }
+
+    #[test]
+    fn left_and_right_swap_from_right_to_left() {
+        use crate::core::layout::Direction;
+
+        let rtl = Direction::RightToLeft;
+
+        assert_eq!(Position::Left.directed(rtl), Position::Right);
+        assert_eq!(Position::Right.directed(rtl), Position::Left);
+        assert_eq!(Position::Top.directed(rtl), Position::Top);
+        assert_eq!(
+            Position::Auto {
+                preference: Side::Left
+            }
+            .directed(rtl),
+            Position::Auto {
+                preference: Side::Right
+            }
+        );
+        assert_eq!(
+            Position::Left.directed(Direction::LeftToRight),
+            Position::Left
         );
     }
 

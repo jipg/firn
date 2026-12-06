@@ -281,6 +281,7 @@ where
 
     fn layout(&mut self, tree: &mut Tree, renderer: &Renderer, limits: &layout::Limits) {
         let limits = limits.width(self.width);
+        let direction = tree.direction;
 
         let checkbox = Size::new(self.size, self.size);
         let spacing = if self.label.is_some() {
@@ -305,7 +306,7 @@ where
                     line_height: self.line_height,
                     size: self.text_size,
                     font: self.font,
-                    align_x: text::Alignment::Default,
+                    align_x: direction.text(text::Alignment::Default),
                     align_y: alignment::Vertical::Top,
                     shaping: self.shaping,
                     wrapping: self.wrapping,

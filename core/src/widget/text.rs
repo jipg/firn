@@ -222,6 +222,10 @@ where
     }
 
     fn layout(&mut self, tree: &mut Tree, renderer: &Renderer, limits: &layout::Limits) {
+        let format = Format {
+            align_x: tree.direction.text(self.format.align_x),
+            ..self.format
+        };
         let state = tree.state.downcast_mut::<State<Renderer::Paragraph>>();
 
         tree.size = layout(
@@ -229,7 +233,7 @@ where
             renderer,
             limits,
             &self.fragment,
-            self.format,
+            format,
         );
     }
 
@@ -333,15 +337,13 @@ where
     }
 
     fn layout(&mut self, tree: &mut Tree, renderer: &Renderer, limits: &layout::Limits) {
+        let format = Format {
+            align_x: tree.direction.text(text::Alignment::Default),
+            ..Format::default()
+        };
         let state = tree.state.downcast_mut::<State<Renderer::Paragraph>>();
 
-        tree.size = layout(
-            &mut state.paragraph,
-            renderer,
-            limits,
-            self,
-            Format::default(),
-        );
+        tree.size = layout(&mut state.paragraph, renderer, limits, self, format);
     }
 
     fn draw(

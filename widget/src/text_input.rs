@@ -281,6 +281,7 @@ where
     }
 
     fn layout(&mut self, tree: &mut Tree, renderer: &Renderer, limits: &layout::Limits) {
+        let direction = tree.direction;
         let state = tree.state.downcast_mut::<State<Renderer>>();
 
         if state.value != self.value
@@ -299,12 +300,12 @@ where
             input::Layout {
                 width: self.width,
                 height: self.height,
-                padding: self.padding,
+                padding: direction.padding(self.padding),
                 placeholder: self.placeholder.as_ref(),
                 font: self.font,
                 size: self.size,
                 line_height: self.line_height,
-                alignment: self.alignment,
+                alignment: direction.text(self.alignment),
                 multiline: self.multiline,
                 is_secure: self.is_secure,
             },
