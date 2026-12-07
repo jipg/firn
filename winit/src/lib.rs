@@ -404,6 +404,14 @@ where
                                     event_loop.set_allows_automatic_window_tabbing(_enabled);
                                 }
                             }
+                            Control::GetMonitors(channel) => {
+                                let primary = event_loop.primary_monitor();
+
+                                let _ = channel.send(conversion::monitors(
+                                    event_loop.available_monitors(),
+                                    primary.as_ref(),
+                                ));
+                            }
                         },
                         _ => {
                             break;
@@ -462,6 +470,7 @@ enum Control {
         scale_factor: f32,
     },
     SetAutomaticWindowTabbing(bool),
+    GetMonitors(oneshot::Sender<Vec<core::window::Monitor>>),
 }
 
 async fn run_instance<P>(
@@ -1610,6 +1619,11 @@ fn run_action<'a, P, C>(
 
                     let _ = channel.send(size);
                 }
+            }
+            window::Action::GetMonitors(channel) => {
+                control_sender
+                    .start_send(Control::GetMonitors(channel))
+                    .expect("Send control action");
             }
             window::Action::SetAllowAutomaticTabbing(enabled) => {
                 control_sender

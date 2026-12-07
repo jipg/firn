@@ -320,6 +320,50 @@ pub fn window_level(level: window::Level) -> winit::window::WindowLevel {
     }
 }
 
+/// Converts the monitors of [`winit`] into a list of [`window::Monitor`], with
+/// the primary one first.
+pub fn monitors(
+    monitors: impl IntoIterator<Item = winit::monitor::MonitorHandle>,
+    primary: Option<&winit::monitor::MonitorHandle>,
+) -> Vec<window::Monitor> {
+    let mut monitors: Vec<window::Monitor> = monitors
+        .into_iter()
+        .map(|handle| {
+            monitor(
+                handle.name(),
+                handle.position(),
+                handle.size(),
+                handle.scale_factor(),
+                Some(&handle) == primary,
+            )
+        })
+        .collect();
+
+    monitors.sort_by_key(|monitor| !monitor.is_primary);
+    monitors
+}
+
+/// Converts what [`winit`] tells of a monitor into a [`window::Monitor`], in
+/// logical pixels at the scale factor of the monitor.
+pub fn monitor(
+    name: Option<String>,
+    position: winit::dpi::PhysicalPosition<i32>,
+    size: winit::dpi::PhysicalSize<u32>,
+    scale_factor: f64,
+    is_primary: bool,
+) -> window::Monitor {
+    let position = position.to_logical::<f32>(scale_factor);
+    let size = size.to_logical::<f32>(scale_factor);
+
+    window::Monitor {
+        name,
+        position: Point::new(position.x, position.y),
+        size: Size::new(size.width, size.height),
+        scale_factor: scale_factor as f32,
+        is_primary,
+    }
+}
+
 /// Converts a [`window::Position`] into a [`winit`] logical position for a given monitor.
 ///
 /// [`winit`]: https://github.com/rust-windowing/winit
@@ -1146,4 +1190,26 @@ pub fn ime_purpose(purpose: input_method::Purpose) -> winit::window::ImePurpose 
 // See: https://en.wikipedia.org/wiki/Private_Use_Areas
 fn is_private_use(c: char) -> bool {
     ('\u{E000}'..='\u{F8FF}').contains(&c)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_monitor_is_in_logical_pixels_at_its_own_scale() {
+        let monitor = monitor(
+            Some("Built-in".to_owned()),
+            winit::dpi::PhysicalPosition::new(3024, -400),
+            winit::dpi::PhysicalSize::new(3024, 1964),
+            2.0,
+            false,
+        );
+
+        assert_eq!(monitor.name.as_deref(), Some("Built-in"));
+        assert_eq!(monitor.position, Point::new(1512.0, -200.0));
+        assert_eq!(monitor.size, Size::new(1512.0, 982.0));
+        assert_eq!(monitor.scale_factor, 2.0);
+        assert!(!monitor.is_primary);
+    }
 }
